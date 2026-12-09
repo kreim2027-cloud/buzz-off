@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#100b07">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>BUZZ OFF</title>
+<style>
+  :root{
+    --ink:#0d0906;
+    --cream:#ffeccd;
+    --amber:#ffb340;
+    --hot:#ff5a3c;
+    --leaf:#8ad35a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#0b0806;color:var(--cream);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Kufi Arabic",Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;touch-action:none}
+  canvas{display:block;width:100%;height:100%}
+  #app{position:fixed;inset:0}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+  #hud.on{opacity:1}
+
+  #topbar{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;display:flex;gap:10px;align-items:flex-start}
+
+  #meter{flex:1;background:rgba(14,10,7,.55);border:1px solid rgba(255,236,205,.14);
+    border-radius:14px;padding:8px 10px 9px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    box-shadow:0 6px 24px rgba(0,0,0,.35)}
+  #meter .row{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;letter-spacing:.4px;
+    color:#ffdca6;margin-bottom:6px;font-weight:600}
+  #meter .pct{font-variant-numeric:tabular-nums;font-size:13px;color:#fff1d6}
+  #bar{height:10px;border-radius:6px;background:rgba(255,255,255,.09);overflow:hidden;position:relative}
+  #fill{height:100%;width:0%;border-radius:6px;
+    background:linear-gradient(90deg,#8ad35a,#ffd24a 55%,#ff5a3c);transition:width .18s ease-out}
+  #bar.hot #fill{animation:pulse .7s infinite alternate}
+  @keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.45)}}
+
+  #lives{display:flex;flex-direction:column;gap:6px;align-items:center;
+    background:rgba(14,10,7,.55);border:1px solid rgba(255,236,205,.14);border-radius:14px;
+    padding:8px 10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #lives .flies{display:flex;gap:3px;font-size:15px;line-height:1}
+  #lives .flies span{opacity:1;transition:opacity .3s,transform .3s}
+  #lives .flies span.dead{opacity:.18;transform:scale(.8)}
+  #lvlname{font-size:10px;color:#ffc98a;letter-spacing:.5px;white-space:nowrap;font-weight:600}
+
+  /* ---------- touch controls ---------- */
+  #boost{position:absolute;left:16px;bottom:calc(22px + env(safe-area-inset-bottom));
+    width:88px;height:88px;border-radius:50%;pointer-events:auto;
+    background:radial-gradient(circle at 35% 30%,rgba(255,210,120,.28),rgba(255,150,60,.12));
+    border:1.5px solid rgba(255,200,130,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;
+    font-size:12px;font-weight:700;color:#ffe3b0;letter-spacing:.5px;
+    box-shadow:0 8px 26px rgba(255,140,40,.22);transition:transform .09s,box-shadow .15s}
+  #boost.on{transform:scale(.93);box-shadow:0 0 34px rgba(255,170,60,.55)}
+  #boost b{font-size:17px;line-height:1}
+
+  #cam{position:absolute;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));
+    width:88px;height:88px;border-radius:50%;pointer-events:auto;
+    background:radial-gradient(circle at 35% 30%,rgba(150,210,255,.26),rgba(60,140,220,.12));
+    border:1.5px solid rgba(150,205,255,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;
+    font-size:12px;font-weight:700;color:#d9ecff;letter-spacing:.5px;
+    box-shadow:0 8px 26px rgba(40,110,190,.25);transition:transform .09s}
+  #cam.on{transform:scale(.93);box-shadow:0 0 30px rgba(90,170,255,.5)}
+  #cam b{font-size:17px;line-height:1}
+  #hint{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));right:120px;left:120px;
+    text-align:center;font-size:11.5px;color:rgba(255,236,205,.5);line-height:1.6;
+    transition:opacity .6s}
+
+  /* ---------- bubbles / toasts ---------- */
+  #bubbles{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+  .bub{position:absolute;transform:translate(-50%,-100%);background:rgba(255,250,240,.94);color:#2a1a0e;
+    font-size:12px;font-weight:700;padding:5px 9px;border-radius:11px;white-space:nowrap;
+    box-shadow:0 6px 18px rgba(0,0,0,.4);animation:bubIn .18s ease-out;will-change:transform}
+  .bub:after{content:"";position:absolute;bottom:-4px;left:50%;margin-left:-4px;width:8px;height:8px;
+    background:inherit;transform:rotate(45deg);border-radius:2px}
+  @keyframes bubIn{from{opacity:0;transform:translate(-50%,-80%) scale(.85)}to{opacity:1}}
+
+  .pop{position:absolute;font-weight:800;font-size:15px;color:#ffd76a;text-shadow:0 2px 10px rgba(0,0,0,.7);
+    transform:translate(-50%,-50%);animation:popUp 1s ease-out forwards;pointer-events:none}
+  @keyframes popUp{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}
+    18%{opacity:1;transform:translate(-50%,-90%) scale(1.08)}
+    100%{opacity:0;transform:translate(-50%,-190%) scale(1)}}
+
+  #toast{position:fixed;top:36%;left:50%;transform:translate(-50%,-50%);text-align:center;
+    font-size:20px;font-weight:800;color:#fff3d9;text-shadow:0 4px 24px rgba(0,0,0,.8);
+    opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;padding:0 24px;line-height:1.4}
+  #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+  #chaos{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s;
+    box-shadow:inset 0 0 140px 30px rgba(255,60,30,.55)}
+  #chaos.on{opacity:1;animation:chaosPulse 1.1s infinite alternate}
+  @keyframes chaosPulse{from{opacity:.45}to{opacity:.9}}
+
+  /* ---------- overlays ---------- */
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:28px;gap:14px;z-index:20;
+    background:radial-gradient(120% 90% at 50% 15%,rgba(60,36,16,.92),rgba(8,6,4,.97));
+    backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);transition:opacity .35s}
+  .screen.hide{opacity:0;pointer-events:none}
+  .title{font-size:44px;font-weight:900;letter-spacing:1px;line-height:.95;
+    background:linear-gradient(180deg,#ffe9b0,#ff9b3d 60%,#e0561f);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 6px 20px rgba(255,130,40,.35))}
+  .sub{font-size:13.5px;color:#e8cfa6;max-width:330px;line-height:1.85}
+  .btn{pointer-events:auto;border:0;font-family:inherit;font-weight:800;font-size:16px;color:#2a1405;
+    padding:14px 38px;border-radius:999px;background:linear-gradient(180deg,#ffd98a,#ff9f34);
+    box-shadow:0 10px 30px rgba(255,140,40,.35),inset 0 1px 0 rgba(255,255,255,.6);
+    transition:transform .1s;cursor:pointer;margin-top:6px}
+  .btn:active{transform:scale(.96)}
+  .btn.ghost{background:rgba(255,236,205,.1);color:#ffdca6;box-shadow:none;border:1px solid rgba(255,236,205,.2);
+    font-size:13.5px;padding:11px 24px}
+  .keys{font-size:11.5px;color:rgba(255,236,205,.45);line-height:1.9;margin-top:4px}
+
+  #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:16px;background:#0b0806;z-index:40;transition:opacity .5s}
+  #load.hide{opacity:0;pointer-events:none}
+  #load .flyspin{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,200,130,.2);
+    border-top-color:#ffb340;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loadtxt{font-size:12px;color:rgba(255,236,205,.55);letter-spacing:.5px}
+
+  .levels{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center}
+  .lvl{width:92px;border-radius:14px;padding:10px 6px;background:rgba(255,236,205,.07);
+    border:1px solid rgba(255,236,205,.13);font-size:11px;color:#e8cfa6;line-height:1.5}
+  .lvl .ic{font-size:20px;display:block;margin-bottom:4px}
+  .lvl.locked{opacity:.42}
+  .lvl.cur{border-color:rgba(255,180,80,.75);background:rgba(255,170,70,.16);color:#ffe6bb}
+
+  /* first-person fly vision: wing edges + soft lens vignette */
+  #fov{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s}
+  #fov.on{opacity:1}
+  #fov .wing{position:absolute;bottom:-6vh;width:52vw;height:42vh;
+    background:radial-gradient(ellipse at 50% 100%,rgba(226,240,255,.34),rgba(200,225,255,.10) 55%,transparent 72%);
+    filter:blur(1px);animation:flap 0.09s infinite alternate ease-in-out}
+  #fov .wing.l{left:-14vw;transform-origin:100% 100%;border-radius:60% 40% 30% 0}
+  #fov .wing.r{right:-14vw;transform-origin:0 100%;border-radius:40% 60% 0 30%}
+  @keyframes flap{from{transform:rotate(-3deg) scaleY(.96)}to{transform:rotate(3deg) scaleY(1.04)}}
+  #fov .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(0,0,0,.42) 100%)}
+</style>
+</head>
+<body>
+<div id="app"><canvas id="c"></canvas></div>
+
+<div id="hud">
+  <div id="topbar">
+    <div id="meter">
+      <div class="row"><span>الرخامة</span><span class="pct" id="pct">0%</span></div>
+      <div id="bar"><div id="fill"></div></div>
+    </div>
+    <div id="lives">
+      <div class="flies" id="flies"><span>🪰</span><span>🪰</span><span>🪰</span></div>
+      <div id="lvlname">البيت</div>
+    </div>
+  </div>
+  <div id="hint">اسحب في أي حتة عشان تطير · ⚡ زووم · 👁️ تغيّر الكاميرا</div>
+  <div id="boost"><b>⚡</b><span>زووم</span></div>
+  <div id="cam"><b>👁️</b><span>الكاميرا</span></div>
+</div>
+
+<div id="bubbles"></div>
+<div id="fov"><div class="vig"></div><div class="wing l"></div><div class="wing r"></div></div>
+<div id="toast"></div>
+<div id="chaos"></div>
+
+<div id="load">
+  <div class="flyspin"></div>
+  <div id="loadtxt">بيجهّز البيت…</div>
+</div>
+
+<div class="screen" id="start">
+  <div class="title">BUZZ OFF</div>
+  <div class="sub">انت ذبابة في بيت ناس.<br>كل حاجة تلمسها أو حد تزنّ عليه بيرفع الرخامة.<br>لما البيت يطقّ، الشباك بيتفتح… واهرب.</div>
+  <button class="btn" id="play">يلا نطير</button>
+  <div class="keys">موبايل: اسحب للطيران · ⚡ زووم · 👁️ تبديل الكاميرا<br>كمبيوتر: الأسهم/WASD · Shift زووم · C كاميرا</div>
+</div>
+
+<div class="screen hide" id="over">
+  <div class="title" id="overTitle" style="font-size:34px">خلصت البيت</div>
+  <div class="sub" id="overSub"></div>
+  <button class="btn" id="again">تاني</button>
+  <button class="btn ghost" id="next">المرحلة اللي بعدها</button>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"}}
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
