@@ -131,16 +131,27 @@
   .lvl.locked{opacity:.42}
   .lvl.cur{border-color:rgba(255,180,80,.75);background:rgba(255,170,70,.16);color:#ffe6bb}
 
-  /* first-person fly vision: wing edges + soft lens vignette */
-  #fov{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s}
-  #fov.on{opacity:1}
-  #fov .wing{position:absolute;bottom:-6vh;width:52vw;height:42vh;
-    background:radial-gradient(ellipse at 50% 100%,rgba(226,240,255,.34),rgba(200,225,255,.10) 55%,transparent 72%);
-    filter:blur(1px);animation:flap 0.09s infinite alternate ease-in-out}
-  #fov .wing.l{left:-14vw;transform-origin:100% 100%;border-radius:60% 40% 30% 0}
-  #fov .wing.r{right:-14vw;transform-origin:0 100%;border-radius:40% 60% 0 30%}
-  @keyframes flap{from{transform:rotate(-3deg) scaleY(.96)}to{transform:rotate(3deg) scaleY(1.04)}}
-  #fov .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(0,0,0,.42) 100%)}
+
+  /* visible drag joystick */
+  #stick{position:fixed;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,240,220,.10),rgba(255,220,180,.05) 60%,transparent 72%);
+    border:2px solid rgba(255,235,205,.35);box-shadow:0 0 30px rgba(0,0,0,.35) inset;
+    pointer-events:none;opacity:0;transition:opacity .12s;z-index:40}
+  #stick.on{opacity:1}
+  #knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,#ffd9a0,#e08a2a);box-shadow:0 4px 14px rgba(0,0,0,.45)}
+  #stick .ring{position:absolute;inset:18px;border-radius:50%;border:1px dashed rgba(255,235,205,.22)}
+  /* first-run controls */
+  #howto{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;justify-content:center;
+    align-items:center;gap:18px;background:rgba(12,8,5,.82);backdrop-filter:blur(6px);padding:24px;
+    text-align:center;transition:opacity .3s}
+  #howto.hide{opacity:0;pointer-events:none}
+  #howto h3{margin:0;font-size:24px;color:#ffd9a0}
+  #howto .step{display:flex;align-items:center;gap:12px;font-size:17px;color:#f3e6d5;max-width:320px}
+  #howto .step i{font-style:normal;font-size:26px;width:38px;text-align:center}
+  #howto .go{margin-top:6px;background:linear-gradient(180deg,#ffc16a,#e8862a);color:#3a1d05;border:0;
+    border-radius:999px;padding:14px 34px;font-size:19px;font-weight:800}
+  #boost span,#cam span{font-size:13px;font-weight:800;letter-spacing:.2px}
 </style>
 </head>
 <body>
@@ -157,13 +168,22 @@
       <div id="lvlname">البيت</div>
     </div>
   </div>
-  <div id="hint">اسحب في أي حتة عشان تطير · ⚡ زووم · 👁️ تغيّر الكاميرا</div>
-  <div id="boost"><b>⚡</b><span>زووم</span></div>
-  <div id="cam"><b>👁️</b><span>الكاميرا</span></div>
+  
+  <div id="boost"><b>⚡</b><span>سرعة</span></div>
+  <div id="cam"><b>👁️</b><span>كاميرا</span></div>
 </div>
 
 <div id="bubbles"></div>
-<div id="fov"><div class="vig"></div><div class="wing l"></div><div class="wing r"></div></div>
+<div id="stick"><div class="ring"></div><div id="knob"></div></div>
+
+<div id="howto" class="hide">
+  <h3>إزاي تطير؟</h3>
+  <div class="step"><i>👆</i><span>المس الشاشة في أي حتة وحرّك صباعك — العصاية بتظهر تحت صباعك</span></div>
+  <div class="step"><i>🛑</i><span>شيل صباعك = الذبابة تقف مكانها في الهوا</span></div>
+  <div class="step"><i>⚡</i><span>زرار «سرعة» تحت شمال = طلعة سريعة</span></div>
+  <div class="step"><i>👁️</i><span>زرار «كاميرا» تحت يمين = تشوف بعين الذبابة</span></div>
+  <button class="go" id="howtoGo">فهمت، يلا نطير</button>
+</div>
 <div id="toast"></div>
 <div id="chaos"></div>
 
@@ -189,6 +209,6 @@
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js"}}
 </script>
-<script type="module" src="./app.js?v=2"></script>
+<script type="module" src="./app.js?v=3"></script>
 </body>
 </html>
