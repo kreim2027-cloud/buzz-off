@@ -2097,20 +2097,26 @@ function updateCamera(dt) {
     camera.rotation.z += Math.max(-0.35, Math.min(0.35, fly.vel.x * 0.0015));
     camera.fov = 78 + Math.min(22, sp * 0.055);
   } else {
-    const back = 7.5 + Math.min(5, sp * 0.012);
+    const back = 15 + Math.min(8, sp * 0.02);
     const desired = fly.pos.clone()
       .addScaledVector(_dir, -back)
-      .add(new THREE.Vector3(0, 3.0, 0));
-    // keep the camera inside the room
-    desired.x = Math.max(bounds.x0 - 10, Math.min(bounds.x1 + 10, desired.x));
-    desired.z = Math.max(bounds.z0 - 10, Math.min(bounds.z1 + 10, desired.z));
-    desired.y = Math.max(bounds.y0 + 4, Math.min(bounds.y1, desired.y));
+      .add(new THREE.Vector3(0, 4.5, 0));
+    // keep the camera inside the room: when a wall squeezes it in, lift it instead of
+    // letting it jam against the fly's back
+    const bx0 = bounds.x0 - 8, bx1 = bounds.x1 + 8;
+    const bz0 = bounds.z0 - 8, bz1 = bounds.z1 + 8;
+    const cx = Math.max(bx0, Math.min(bx1, desired.x));
+    const cz = Math.max(bz0, Math.min(bz1, desired.z));
+    const squeezed = Math.hypot(cx - desired.x, cz - desired.z);
+    desired.x = cx; desired.z = cz;
+    desired.y = Math.min(bounds.y1 - 4, desired.y + squeezed * 0.9);
+    desired.y = Math.max(bounds.y0 + 6, desired.y);
     camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
     if (window.__camlog && window.__camlog.length < 40) window.__camlog.push([S.now.toFixed(2), dt.toFixed(3), camera.position.toArray().map(v => v.toFixed(0)).join('|'), desired.toArray().map(v => v.toFixed(0)).join('|'), back.toFixed(1)]);
-    _look.copy(fly.pos).addScaledVector(_dir, 16);
+    _look.copy(fly.pos).addScaledVector(_dir, 12);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
-    camera.fov = 74 + Math.min(10, sp * 0.02);
+    camera.fov = 70 + Math.min(8, sp * 0.02);
   }
   camera.updateProjectionMatrix();
 }
