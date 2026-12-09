@@ -1557,6 +1557,9 @@ const fly = {
   burstCd: 0,
   boost: false,
   jitterSeed: Math.random() * 100,
+  surface: null,
+  surfaceT: 0,
+  surfaceCd: 0,
 };
 
 const world = new THREE.Group();
@@ -1578,7 +1581,8 @@ const ui = {
   flies: $('flies'), lvl: $('lvlname'), toast: $('toast'), chaos: $('chaos'),
   bubbles: $('bubbles'), load: $('load'), loadtxt: $('loadtxt'),
   start: $('start'), over: $('over'), overTitle: $('overTitle'), overSub: $('overSub'),
-  boost: $('boost'), cam: $('cam'), hint: $('hint'), next: $('next'), fov: $('fov'),
+  boost: $('boost'), cam: $('cam'), hint: $('hint'), next: $('next'),
+  stick: $('stick'), knob: $('knob'), howto: $('howto'), fov: $('fov'),
 };
 
 function toast(text, ms = 1700) {
@@ -1750,25 +1754,42 @@ function buildBlobShadow() {
 
 // ---------------------------------------------------------------- input
 let pointerDown = false;
-let lastX = 0, lastY = 0;
+let lastX = 0, lastY = 0, stickX0 = 0, stickY0 = 0;
 let dragSpeed = 0;
 const keys = {};
 
+const STICK_R = 56;
+function showStick(x, y) {
+  if (!ui.stick) return;
+  ui.stick.style.left = x + 'px';
+  ui.stick.style.top = y + 'px';
+  ui.stick.classList.add('on');
+  if (ui.knob) ui.knob.style.transform = 'translate(0px,0px)';
+}
+function hideStick() {
+  if (ui.stick) ui.stick.classList.remove('on');
+  fly.stickX = 0; fly.stickY = 0;
+}
 canvas.addEventListener('pointerdown', (e) => {
   pointerDown = true; lastX = e.clientX; lastY = e.clientY;
-  canvas.setPointerCapture(e.pointerId);
+  stickX0 = e.clientX; stickY0 = e.clientY;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  showStick(e.clientX, e.clientY);
+  hideHowto();
   sfx.resume();
 });
-canvas.addEventListener('pointerup', () => { pointerDown = false; });
-canvas.addEventListener('pointercancel', () => { pointerDown = false; });
+canvas.addEventListener('pointerup', () => { pointerDown = false; hideStick(); });
+canvas.addEventListener('pointercancel', () => { pointerDown = false; hideStick(); });
 canvas.addEventListener('pointermove', (e) => {
   if (!pointerDown) return;
-  const dx = e.clientX - lastX, dy = e.clientY - lastY;
-  lastX = e.clientX; lastY = e.clientY;
-  dragSpeed = Math.hypot(dx, dy);
+  let dx = e.clientX - stickX0, dy = e.clientY - stickY0;
+  const len = Math.hypot(dx, dy);
+  if (len > STICK_R) { dx = dx / len * STICK_R; dy = dy / len * STICK_R; }
+  if (ui.knob) ui.knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+  fly.stickX = dx / STICK_R;
+  fly.stickY = dy / STICK_R;
+  dragSpeed = len;
   fly.dragAt = performance.now();
-  fly.yawT -= dx * 0.0042;
-  fly.pitchT = Math.max(-1.1, Math.min(1.1, fly.pitchT - dy * 0.0038));
 });
 
 addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') e.preventDefault(); });
@@ -1784,6 +1805,7 @@ ui.boost.addEventListener('pointerdown', (e) => {
   if (fly.burstCd <= 0) { fly.burst = 0.3; fly.burstCd = 1.1; sfx.tone({ freq: 320, dur: 0.18, type: 'sawtooth', gain: 0.1, slide: 2.2 }); }
 });
 const boostOff = () => { boostHeld = false; fly.boost = false; ui.boost.classList.remove('on'); };
+$('howtoGo').addEventListener('click', () => hideHowto());
 $('cam').addEventListener('pointerdown', (e) => { e.preventDefault(); ui.cam.classList.add('on'); sfx.resume(); toggleCam(); });
 $('cam').addEventListener('pointerup', () => ui.cam.classList.remove('on'));
 $('cam').addEventListener('pointercancel', () => ui.cam.classList.remove('on'));
@@ -1803,7 +1825,6 @@ addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'c') toggleCam(
 function toggleCam() {
   S.camMode = S.camMode === 'third' ? 'first' : 'third';
   if (flyModel) flyModel.visible = S.camMode === 'third';
-  if (ui.fov) ui.fov.classList.toggle('on', S.camMode === 'first');
   toast(S.camMode === 'first' ? '👁️ عين الذبابة' : '🎥 الكاميرا العادية', 900);
   sfx.pop();
 }
@@ -1934,6 +1955,17 @@ function lose() {
   ui.hud.classList.remove('on');
 }
 
+const HOWTO_KEY = 'buzzoff.howto.v1';
+function maybeShowHowto() {
+  try { if (localStorage.getItem(HOWTO_KEY)) return; } catch (e) {}
+  if (ui.howto) ui.howto.classList.remove('hide');
+}
+function hideHowto() {
+  if (!ui.howto || ui.howto.classList.contains('hide')) return;
+  ui.howto.classList.add('hide');
+  try { localStorage.setItem(HOWTO_KEY, '1'); } catch (e) {}
+}
+
 function startGame() {
   S.phase = 'play';
   S.annoyance = 0; S.hunger = 100; S.blood = 100; S.lives = 3;
@@ -1954,7 +1986,7 @@ function startGame() {
   ui.hud.classList.add('on');
   updateLives();
   sfx.resume();
-  toast('كل البسبوسة… وابعد عن الكفوف', 2200);
+  maybeShowHowto();
 }
 
 // ---------------------------------------------------------------- fly physics
@@ -1968,10 +2000,91 @@ function dirFromAngles(yaw, pitch, out) {
   return out;
 }
 
+// ---------------------------------------------------------------- surface attachment
+const _sv = new THREE.Vector3();
+
+function probeSurface(pos) {
+  const reach = 3.2;
+  let best = null;
+  const consider = (n, dist) => {
+    if (dist > reach) return;
+    if (!best || dist < best.gap) best = { n: n.clone(), gap: dist };
+  };
+  consider(new THREE.Vector3(0, 1, 0), pos.y - bounds.y0);
+  consider(new THREE.Vector3(0, -1, 0), bounds.y1 - pos.y);
+  consider(new THREE.Vector3(1, 0, 0), pos.x - bounds.x0);
+  consider(new THREE.Vector3(-1, 0, 0), bounds.x1 - pos.x);
+  consider(new THREE.Vector3(0, 0, 1), pos.z - bounds.z0);
+  consider(new THREE.Vector3(0, 0, -1), bounds.z1 - pos.z);
+  for (const c of colliders) {
+    const cx = Math.max(c.min.x, Math.min(c.max.x, pos.x));
+    const cy = Math.max(c.min.y, Math.min(c.max.y, pos.y));
+    const cz = Math.max(c.min.z, Math.min(c.max.z, pos.z));
+    const dx = pos.x - cx, dy = pos.y - cy, dz = pos.z - cz;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 0.001 || d > reach) continue;
+    const n = new THREE.Vector3(dx / d, dy / d, dz / d);
+    const big = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z));
+    if (big < 0.94) continue;
+    consider(n, d);
+  }
+  return best;
+}
+
+function attachToSurface(surf) {
+  fly.surface = { n: surf.n, gap: Math.max(1.1, surf.gap) };
+  fly.surfaceT = 0;
+  fly.vel.set(0, 0, 0);
+  S.landed = null;
+  if (S.phase === 'play') toast(surf.n.y > 0.9 ? 'واقف على الأرض 🪰' : (surf.n.y < -0.9 ? 'ماشي على السقف 🙃' : 'ماشي على الحيطة'), 900);
+}
+
+function detachFromSurface(push) {
+  if (!fly.surface) return;
+  fly.vel.addScaledVector(fly.surface.n, push || 70);
+  fly.surface = null;
+  fly.surfaceT = 0;
+  fly.surfaceCd = 0.7;
+}
+
+function boostingNow() { return !!keys['shift'] || boostHeld; }
+
+function updateAttached(dt) {
+  const surf = fly.surface;
+  fly.surfaceT += dt;
+  dirFromAngles(fly.yaw, fly.pitch, _dir);
+  const d = _sv.copy(_dir).addScaledVector(surf.n, -_dir.dot(surf.n));
+  if (d.lengthSq() > 0.0001) d.normalize(); else d.set(0, 0, 0);
+  const thrusting = pointerDown || keys['w'] || keys['a'] || keys['s'] || keys['d'] || boostingNow();
+  fly.vel.lerp(d.multiplyScalar(thrusting ? 26 : 0), 1 - Math.exp(-dt * 9));
+  fly.vel.addScaledVector(surf.n, -fly.vel.dot(surf.n));
+  fly.pos.addScaledVector(fly.vel, dt);
+  const gapNow = surf.n.x ? (surf.n.x > 0 ? fly.pos.x - bounds.x0 : bounds.x1 - fly.pos.x)
+    : surf.n.y ? (surf.n.y > 0 ? fly.pos.y - bounds.y0 : bounds.y1 - fly.pos.y)
+    : (surf.n.z > 0 ? fly.pos.z - bounds.z0 : bounds.z1 - fly.pos.z);
+  fly.pos.addScaledVector(surf.n, surf.gap - gapNow);
+  if (fly.burst > 0) detachFromSurface(110);
+}
+
 function updateFly(dt) {
   dt = Math.min(dt, 1 / 30);
+  fly.burst = Math.max(0, fly.burst - dt);
+  fly.burstCd = Math.max(0, fly.burstCd - dt);
+  if (fly.surface) {
+    updateAttached(dt);
+    if (flyModel) {
+      flyModel.position.copy(fly.pos);
+      flyModel.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), fly.surface.n), 1 - Math.exp(-dt * 8));
+    }
+    updateCamera(dt);
+    return;
+  }
   const kx = (keys['arrowleft'] || keys['a'] ? 1 : 0) - (keys['arrowright'] || keys['d'] ? 1 : 0);
   const ky = (keys['arrowup'] || keys['w'] ? 1 : 0) - (keys['arrowdown'] || keys['s'] ? 1 : 0);
+  if (fly.stickX || fly.stickY) {
+    fly.yawT -= fly.stickX * 2.6 * dt;
+    fly.pitchT = Math.max(-1.1, Math.min(1.1, fly.pitchT - fly.stickY * 1.9 * dt));
+  }
 
   // ---- attitude: keyboard feeds a turn rate, drag feeds an absolute target,
   // both smoothed so the heading never snaps or oscillates.
@@ -1988,8 +2101,6 @@ function updateFly(dt) {
   dirFromAngles(fly.yaw, fly.pitch, _dir);
 
   const boosting = fly.boost;
-  fly.burst = Math.max(0, fly.burst - dt);
-  fly.burstCd = Math.max(0, fly.burstCd - dt);
 
   // ---- velocity: thrust only while the player asks for it, so releasing means hover.
   // finger down (or a key held) means flight; letting go means hover
@@ -2044,6 +2155,12 @@ function updateFly(dt) {
       else { p.z = c.min.z - R; if (fly.vel.z > 0) fly.vel.z = 0; }
     }
   }
+
+  if (!fly.surface && fly.vel.length() < 45 && fly.surfaceCd <= 0) {
+    const surf = probeSurface(fly.pos);
+    if (surf && surf.gap < 2.4) attachToSurface(surf);
+  }
+  fly.surfaceCd = Math.max(0, (fly.surfaceCd || 0) - dt);
 
   // model transform
   if (flyModel) {
