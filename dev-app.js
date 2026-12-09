@@ -2852,7 +2852,7 @@ function updateInteractions(dt) {
         f.cool = 0.34;
         f.units--;
         S.hunger = Math.min(100, S.hunger + 13);
-        addAnnoyance(3.5);
+        addAnnoyance(5.0);   // eating alone should reach the chase: 17 units -> ~85%
         sfx.eat();
         popAt(wp, '+13 🍽️');
         if (f.kind === 'basbousa' && obj.userData.pieces) {
@@ -2915,7 +2915,7 @@ function updateInteractions(dt) {
   // ---- buzzing near people
   for (const h of humans) {
     const d = h.worldHead.distanceTo(p);
-    if (d < 90 && fly.vel.length() > 40) addAnnoyance(dt * 1.6);
+    if (d < 90 && fly.vel.length() > 40) addAnnoyance(dt * 7.0);   // one fast pass near a face tips it over
   }
 
   // ---- chaos
