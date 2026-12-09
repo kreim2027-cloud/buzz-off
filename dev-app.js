@@ -787,13 +787,14 @@ function ksph(r, mat, seg = 16) {
 
 // ---------------------------------------------------------------- materials
 const K = {
-  front: matPaint('#f2ead8', 0.44),        // cabinet doors
-  front2: matPaint('#e7dcc4', 0.5),        // inset panels / alternate run
+  front: matWall({ base: '#f2ead8', repeat: [1, 1] }),   // painted doors, faint surface
+  front2: matWall({ base: '#e7dcc4', repeat: [1, 1] }),  // inset panels / alternate run
   carcass: matPaint('#ded2b8', 0.62),
   toe: matPaint('#26221d', 0.75),
   worktop: matStone({ base: '#3d3b39', repeat: [1, 1], rough: 0.14 }),
   worktopEdge: matPaint('#2f2d2b', 0.2, 0.3),
   steel: matMetal('#c8cdd1', 0.26),
+  steelBody: matMetal('#a8afb5', 0.34),
   steelDark: matMetal('#8f959b', 0.36),
   chrome: matMetal('#e2e6e9', 0.14),
   black: matPaint('#191a1d', 0.32),
@@ -1115,7 +1116,8 @@ function hood(w = 60) {
 function fridgeUnit() {
   const g = grp('fridge');
   const w = 72, d = 66, h = 186;
-  g.add(kbox(w, h, d, K.steel, 0, h / 2, 0));
+  g.add(kbox(w, h, d, K.steelBody, 0, h / 2, 0));
+  g.add(kbox(w - 4, 7, d - 6, K.toe, 0, 3.5, 0));
   g.add(kbox(w - 4, h - 4, 1.6, K.steelDark, 0, h / 2, d / 2 + 0.4));
   // door split and gasket line
   g.add(kbox(w, 1.6, 2.4, K.black, 0, 122, d / 2 + 1.2));
@@ -1454,10 +1456,7 @@ function buildKitchen(scene, ctx) {
   rackPots.position.set(-150, 146, Z1 - 12);
   root.add(rackPots);
 
-  const towel = teaTowel();
-  towel.position.set(0, 84, 218.6);   // hanging on the oven door handle
-  towel.rotation.x = 0.05;
-  root.add(towel);
+  // (the tea towel came out: flat on the oven door it read as a floating card)
 
   const trash = bin();
   trash.position.set(-214, 0, 186);
@@ -2846,7 +2845,7 @@ function updateInteractions(dt) {
     obj.getWorldPosition(wp);
     if (f.kind === 'basbousa') wp.y += 6;
     const d = wp.distanceTo(p);
-    const reach = f.kind === 'basbousa' ? 11 : 20;
+    const reach = f.kind === 'basbousa' ? 26 : 22;   // a tray is one food source, not nine separate ones
     if (d < reach) {
       f.cool = (f.cool || 0) - dt;
       if (f.cool <= 0) {
