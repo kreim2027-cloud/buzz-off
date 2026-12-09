@@ -1455,7 +1455,8 @@ function buildKitchen(scene, ctx) {
   root.add(rackPots);
 
   const towel = teaTowel();
-  towel.position.set(0, 78, 216);
+  towel.position.set(0, 84, 218.6);   // hanging on the oven door handle
+  towel.rotation.x = 0.05;
   root.add(towel);
 
   const trash = bin();
@@ -1531,9 +1532,9 @@ function buildKitchen(scene, ctx) {
 
   // ---- humans
   ctx.spawns = [
-    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb', name: 'saber', role: 'swat', pos: V(-160, 0, 140), face: 0.1 },
-    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb', name: 'hend', role: 'flee', pos: V(130, 0, 110), face: Math.PI },
-    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb', name: 'fouad', role: 'window', pos: V(190, 0, 100), face: -1.2 },
+    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Barbarian.glb', name: 'saber', role: 'swat', station: 'counter', pos: V(-150, 0, 182), face: 0 },
+    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb', name: 'hend', role: 'flee', station: 'table', pos: V(125, 0, -60), face: -Math.PI / 2 },
+    { url: 'https://cdn.jsdelivr.net/gh/kaykit-game-assets/kaykit-character-pack-adventures-1.0@main/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb', name: 'fouad', role: 'window', station: 'window', pos: V(205, 0, 55), face: Math.PI / 2 },
   ];
 
   // ---- light
@@ -1602,7 +1603,7 @@ function loadCharacter(loader, url) {
 }
 
 class Human {
-  constructor(gltf, { role, name, pos, face }) {
+  constructor(gltf, { role, name, pos, face, station }) {
     this.role = role;
     this.name = name;
     this.root = new THREE.Group();
@@ -1640,12 +1641,18 @@ class Human {
 
     // useful anchors
     this.head = model.getObjectByName('head');
+    this.headRest = this.head ? this.head.quaternion.clone() : null;
     this.handR = model.getObjectByName('hand.r');
     this.handL = model.getObjectByName('hand.l');
     this.worldHead = new THREE.Vector3();
     this.worldHand = new THREE.Vector3();
 
     this.state = 'idle';
+    this.station = station || 'table';
+    this.home = pos.clone();
+    this.homeYaw = face || 0;
+    this.lookT = 0;
+    this.lookTarget = 0;
     this.timer = 0;
     this.cool = 0;
     this.swatT = -1;
@@ -1722,6 +1729,9 @@ class Human {
       case 'window': this.updateWindow(dt, ctx, flat, chaos); break;
     }
 
+    // when nothing is chasing, they go back to what they were doing
+    if (this.state === 'idle' && this.role !== 'window') this.idlePose(dt, ctx, flat);
+
     // swat hit window
     if (this.swatT >= 0) {
       this.swatT += dt;
@@ -1730,6 +1740,47 @@ class Human {
         if (d < 62) { this.hasHit = true; ctx.onSwat(this, d); }
       }
       if (this.swatT > 0.95) { this.swatT = -1; }
+    }
+  }
+
+  // standing life: back to the station, hands busy, head moving, glance at the fly
+  idlePose(dt, ctx, flat) {
+    const p = this.root.position;
+    const fly = ctx.flyPos;
+    const dx = this.home.x - p.x, dz = this.home.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 26) {
+      const sp = 90 * dt;
+      this.tryMove((dx / d) * sp, (dz / d) * sp, ctx.colliders);
+      this.faceToward(this.home.x, this.home.z, dt, 6);
+      this.play('Walking_A', { timeScale: 0.95 });
+      return;
+    }
+    const near = flat < 170;
+    const want = near ? Math.atan2(fly.x - p.x, fly.z - p.z) : this.homeYaw;
+    let dy = want - this.root.rotation.y;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    this.root.rotation.y += dy * Math.min(1, dt * (near ? 3.2 : 1.1));
+
+    if (this.station === 'counter') this.play('Interact', { timeScale: 0.85 });
+    else this.play('Idle');
+
+    if (this.head && this.headRest) {
+      this.lookT -= dt;
+      if (this.lookT <= 0) {
+        this.lookT = 1.4 + Math.random() * 2.4;
+        this.lookTarget = (Math.random() - 0.5) * 0.9;
+      }
+      const down = near ? -0.12 : (this.station === 'counter' ? 0.34 : 0.02);
+      const nod = (this.station === 'counter' && !near) ? Math.sin(ctx.now * 2.1) * 0.06 : 0;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(down + nod, this.lookTarget * 0.6, 0));
+      this.head.quaternion.copy(this.headRest).multiply(q);
+    }
+
+    if (flat < 80 && ctx.now - this.saidAt > 6) {
+      this.saidAt = ctx.now;
+      ctx.say(this, pick(['في ذبابة هنا', 'شوف ده إيه', 'قرف… ذبابة']));
     }
   }
 
@@ -1783,7 +1834,7 @@ class Human {
   updateFlee(dt, ctx, flat, chaos) {
     const p = this.root.position;
     const fly = ctx.flyPos;
-    const trigger = chaos ? 620 : 300;
+    const trigger = chaos ? 330 : 150;
     if (flat < trigger) {
       this.state = 'flee';
       const dx = p.x - fly.x, dz = p.z - fly.z;
@@ -1812,7 +1863,7 @@ class Human {
       // paces near the window
       if (Math.random() < 0.003) {
         const ang = Math.random() * Math.PI * 2;
-        this.target.set(210 + Math.cos(ang) * 90, 0, 240 + Math.sin(ang) * 70);
+        this.target.set(205 + Math.cos(ang) * 45, 0, 55 + Math.sin(ang) * 45);
       }
       const dx = this.target.x - p.x, dz = this.target.z - p.z;
       if (Math.hypot(dx, dz) > 14) {
@@ -2738,6 +2789,7 @@ function lerpAngle(a, b, t) {
 }
 
 const _look = new THREE.Vector3();
+const _flat = new THREE.Vector3();
 function updateCamera(dt) {
   if (window.__freeCam) return;
   const sp = fly.vel.length();
@@ -2751,10 +2803,15 @@ function updateCamera(dt) {
     camera.rotation.z += Math.max(-0.35, Math.min(0.35, fly.vel.x * 0.0015));
     camera.fov = 78 + Math.min(22, sp * 0.055);
   } else {
-    const back = 24 + Math.min(10, sp * 0.03);
+    // The chase camera orbits the fly's HEADING, not its pitch: following the pitch
+    // swings the camera into the ceiling and the floor in a room this small.
+    // Portrait phones get a longer boom and a wider lens so the fly does not fill the frame.
+    const pf = camera.aspect < 1 ? 1 + (1 - camera.aspect) * 0.55 : 1;
+    const back = (19 + Math.min(9, sp * 0.03)) * pf;
+    const flat = _flat.set(Math.sin(fly.yaw), 0, Math.cos(fly.yaw));
     const desired = fly.pos.clone()
-      .addScaledVector(_dir, -back)
-      .add(new THREE.Vector3(0, 8, 0));
+      .addScaledVector(flat, -back)
+      .add(new THREE.Vector3(0, 6 + back * 0.16, 0));
     // keep the camera inside the room: when a wall squeezes it in, lift it instead of
     // letting it jam against the fly's back
     const bx0 = bounds.x0 - 8, bx1 = bounds.x1 + 8;
@@ -2767,11 +2824,11 @@ function updateCamera(dt) {
     desired.y = Math.max(bounds.y0 + 6, desired.y);
     camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
     if (window.__camlog && window.__camlog.length < 40) window.__camlog.push([S.now.toFixed(2), dt.toFixed(3), camera.position.toArray().map(v => v.toFixed(0)).join('|'), desired.toArray().map(v => v.toFixed(0)).join('|'), back.toFixed(1)]);
-    _look.copy(fly.pos).addScaledVector(_dir, 14);
-    _look.y += 2;
+    _look.copy(fly.pos).addScaledVector(flat, 16);
+    _look.y += 1;
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
-    camera.fov = 70 + Math.min(8, sp * 0.02);
+    camera.fov = 70 + Math.min(8, sp * 0.02) + (pf - 1) * 12;
   }
   camera.updateProjectionMatrix();
 }
